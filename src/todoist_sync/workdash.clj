@@ -161,7 +161,7 @@
        :body   body})))
 
 (def emphasized-dashboard-states
-  #{"Answered" "Backporting" "Duplicate" "Fixed in Branch" "Incomplete" "In progress" "No QA" "Obsolete"
+  #{"AI-WD" "Answered" "Backporting" "Duplicate" "Fixed in Branch" "Incomplete" "In progress" "No QA" "Obsolete"
     "Works As Intended"})
 
 (defn wd-conditional-assignee-renderer [main-assignee]
@@ -183,6 +183,10 @@
                           (= "Not Needed" verified) "Fixed"
                           (= nil (:qa issue-data)) "No QA"
                           :else "Testing")
+
+                        (and (#{"Open" "Submitted"} recorded-state)
+                             (some #{"mitropo-ai-work-done"} (:tags issue-data)))
+                        "AI-WD"
 
                         (= (:triaged issue-data) "Escalated") "Escalated"
                         :else recorded-state))))

@@ -24,7 +24,7 @@
 
 (deftest test-dashboard-emphasized-states
   (let [renderer (wd/wd-conditional-assignee-renderer "Dashboard Owner")]
-    (doseq [state ["Answered" "Backporting" "Duplicate" "Fixed in Branch" "Incomplete" "In progress" "No QA" "Obsolete"
+    (doseq [state ["AI-WD" "Answered" "Backporting" "Duplicate" "Fixed in Branch" "Incomplete" "In progress" "No QA" "Obsolete"
                    "Works As Intended"]]
       (testing state
         (is (= (str " **\\[" state "\\]**")
@@ -171,6 +171,11 @@
                       :verified "Yes"
                       :triaged "Escalated"}]
       (is (= "Verified" (:state (wd/enhance-issue-state issue-data))))))
+
+  (testing "Open or Submitted issue tagged mitropo-ai-work-done returns 'AI-WD'"
+    (doseq [[state expected] [["Open" "AI-WD"] ["Submitted" "AI-WD"] ["In Progress" "In Progress"]]]
+      (is (= expected (:state (wd/enhance-issue-state {:state state :tags ["mitropo-ai-work-done"]})))
+          state)))
 
   (testing "Non-Fixed states return original state unchanged"
     (let [test-cases [["Open" "Open"]
