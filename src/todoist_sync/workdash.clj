@@ -266,6 +266,8 @@
           (spit (clojure.java.io/file dir (str assignee "-patched.md")) (:text patched)))))
     ))
 
+(declare issue-update-error)
+
 (defn update-dashboards-on-server
   ([yt-token] (update-dashboards-on-server yt-token false))
   ([yt-token dry-run?]
@@ -275,21 +277,24 @@
                                               {:fields "id,idReadable,customFields(id,name,value(name, value, id))"}))]
      (->> (load-dashboard-articles yt-token)
           (keep (fn [article]
-                  (let [article-data (load-article yt-token (:id article))
-                        content (:content article-data)
-                        patched (patch-outdated yt-token content (wd-conditional-assignee-renderer (:summary article)))
-                        included (into #{} (:issues patched))
-                        missed (->> all-team-open-issues
-                                    (filter #(= (:assignee %) (:summary article)))
-                                    (map :idReadable)
-                                    (remove included))]
-                    (when (and (not dry-run?) (not-empty (:diffs patched)))
-                      (update-article yt-token (:id article) (:text patched)))
-                    (when (or (not-empty (:diffs patched)) (not-empty missed))
-                      {:id     (:idReadable article)
-                       :name   (:summary article)
-                       :missed missed
-                       :diffs  (:diffs patched)}))))
+                  (try
+                    (let [article-data (load-article yt-token (:id article))
+                          content (:content article-data)
+                          patched (patch-outdated yt-token content (wd-conditional-assignee-renderer (:summary article)))
+                          included (into #{} (:issues patched))
+                          missed (->> all-team-open-issues
+                                      (filter #(= (:assignee %) (:summary article)))
+                                      (map :idReadable)
+                                      (remove included))]
+                      (when (and (not dry-run?) (not-empty (:diffs patched)))
+                        (update-article yt-token (:id article) (:text patched)))
+                      (when (or (not-empty (:diffs patched)) (not-empty missed))
+                        {:id     (:idReadable article)
+                         :name   (:summary article)
+                         :missed missed
+                         :diffs  (:diffs patched)}))
+                    (catch Exception e
+                      (issue-update-error article e)))))
           (doall)))))
 
 (defn update-metaissue-on-server [yt-token issue-id]

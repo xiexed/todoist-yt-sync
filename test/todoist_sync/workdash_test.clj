@@ -237,3 +237,31 @@
         (is (= [{:issue-ids ["IJPL-3"]
                  :command "add tag: has-priority-list"}]
                @commands))))))
+
+(deftest test-update-dashboards-keeps-going-on-article-error
+  (testing "A dashboard with a missing issue is shown as an error and does not stop the rest"
+    (let [updated (atom [])]
+      (with-redefs [yt-client/issues (constantly [])
+                    wd/load-dashboard-articles (constantly [{:id "1" :idReadable "A-1" :summary "Broken"}
+                                                            {:id "2" :idReadable "A-2" :summary "Fine"}])
+                    wd/load-article (fn [_ id] {:content (if (= "1" id) "IJPL-404 Gone" "IJPL-2 Old")})
+                    wd/load-issue-data (fn [_ issue]
+                                         (if (= "IJPL-404" issue)
+                                           (throw (RuntimeException.
+                                                    (str "issue:" issue)
+                                                    (ex-info "clj-http: status 404"
+                                                             {:status 404
+                                                              :reason-phrase "Not Found"
+                                                              :body "{\"error_description\":\"Entity with id IJPL-404 not found\"}"})))
+                                           {:idReadable issue :summary "New" :assignee "Fine" :state "Open" :type "Bug"}))
+                    wd/update-article (fn [_ id _] (swap! updated conj id))]
+        (let [[broken fine] (wd/update-dashboards-on-server "token")]
+          (is (= {:id "A-1"
+                  :name "A-1 Broken"
+                  :missed []
+                  :diffs []
+                  :errors [{:message "HTTP 404 Not Found {\"error_description\":\"Entity with id IJPL-404 not found\"}"}]}
+                 broken))
+          (is (= "A-2" (:id fine)))
+          (is (seq (:diffs fine)))
+          (is (= ["2"] @updated)))))))
