@@ -266,7 +266,25 @@
           (spit (clojure.java.io/file dir (str assignee "-patched.md")) (:text patched)))))
     ))
 
-(declare issue-update-error)
+(defn- exception-causes [^Throwable e]
+  (take-while some? (iterate (fn [^Throwable cause] (.getCause cause)) e)))
+
+(defn- request-error-message [^Throwable e]
+  (let [data (some ex-data (exception-causes e))
+        details (u/str-spaced (when-let [status (:status data)] (str "HTTP " status))
+                              (:reason-phrase data)
+                              (:body data))]
+    (or (not-empty details)
+        (some #(not-empty (.getMessage ^Throwable %)) (exception-causes e))
+        (str (class e)))))
+
+(defn- issue-update-error [issue ^Throwable e]
+  (let [issue-id (or (:idReadable issue) (:id issue))]
+    {:id     issue-id
+     :name   (u/str-spaced issue-id (:summary issue))
+     :missed []
+     :diffs  []
+     :errors [{:message (request-error-message e)}]}))
 
 (defn update-dashboards-on-server
   ([yt-token] (update-dashboards-on-server yt-token false))
@@ -313,26 +331,6 @@
      :detected-from-patched detected-from-patched
      :diffs                 (:diffs patched)}
     ))
-
-(defn- exception-causes [^Throwable e]
-  (take-while some? (iterate (fn [^Throwable cause] (.getCause cause)) e)))
-
-(defn- request-error-message [^Throwable e]
-  (let [data (some ex-data (exception-causes e))
-        details (u/str-spaced (when-let [status (:status data)] (str "HTTP " status))
-                              (:reason-phrase data)
-                              (:body data))]
-    (or (not-empty details)
-        (some #(not-empty (.getMessage ^Throwable %)) (exception-causes e))
-        (str (class e)))))
-
-(defn- issue-update-error [issue ^Throwable e]
-  (let [issue-id (or (:idReadable issue) (:id issue))]
-    {:id     issue-id
-     :name   (u/str-spaced issue-id (:summary issue))
-     :missed []
-     :diffs  []
-     :errors [{:message (request-error-message e)}]}))
 
 (defn- result-with-details? [result]
   (or (not-empty (:errors result))
